@@ -1,0 +1,85 @@
+name: Start DSH
+
+on:
+  repository_dispatch:
+    types: [start-dsh]
+
+permissions:
+  contents: write
+
+jobs:
+  start-dsh:
+    runs-on: self-hosted
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Start DSH Web + cpolar tunnel
+        run: |
+          set -e
+          # ---- 配置区 ----
+          DSH_DIR="$HOME/dsh-data"
+          DSH_PORT=4623
+          CPOLAR_BIN="/home/runner/work/running_server/running_server/cpolar"
+          CPOLAR_CONFIG="$HOME/.cpolar/cpolar.yml"
+          # ----------------
+
+          mkdir -p "$DSH_DIR"
+          cd "$DSH_DIR"
+
+          # 1. 先写入"启动中"状态
+          echo '{"status":"starting","time":"'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'"}' > /tmp/dsh-status.json
+
+          # 2. 杀掉旧的 dsh / cpolar 进程
+          pkill -f 'dsh web' 2>/dev/null || true
+          sleep 1
+
+          # 3. 启动 DSH Web
+          nohup dsh web --host 127.0.0.1 --port "$DSH_PORT" --no-open > "$DSH_DIR/dsh-web.log" 2>&1 &
+          sleep 3
+
+          # 4. 启动 cpolar HTTP 隧道
+          if [ -f "$CPOLAR_BIN" ]; then
+            nohup "$CPOLAR_BIN" http -config "$CPOLAR_CONFIG" -log "$DSH_DIR/cpolar.log" -log-level INFO "$DSH_PORT" > "$DSH_DIR/cpolar-nohup.log" 2>&1 &
+            echo "cpolar started, waiting for tunnel..."
+            sleep 8
+          else
+            echo "WARNING: cpolar binary not found at $CPOLAR_BIN"
+          fi
+
+          # 5. 从 cpolar 日志提取隧道 URL
+          TUNNEL_URL=""
+          if [ -f "$DSH_DIR/cpolar.log" ]; then
+            TUNNEL_URL=$(grep -oE 'Tunnel established at https?://[^" ]+' "$DSH_DIR/cpolar.log" | head -1 | awk '{print $NF}')
+            # 去掉前缀 "Tunnel established at "
+            TUNNEL_URL=${TUNNEL_URL#"Tunnel established at "}
+            # 去掉 trailing 双引号
+            TUNNEL_URL=${TUNNEL_URL%\"}
+          fi
+
+          # 6. 验证 DSH 是否在运行
+          if curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$DSH_PORT/" | grep -q 200; then
+            DSH_UP="true"
+          else
+            DSH_UP="false"
+          fi
+
+          # 7. 回写最终状态到仓库
+          echo "{\"status\":\"running\",\"url\":\"$TUNNEL_URL\",\"dsh_up\":$DSH_UP,\"port\":$DSH_PORT,\"message\":\"DSH started via GitHub Actions\",\"time\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" > /tmp/dsh-status.json
+
+          cat /tmp/dsh-status.json
+          echo "---DSH LOG---"
+          tail -5 "$DSH_DIR/dsh-web.log" 2>/dev/null || true
+          echo "---CPOLAR LOG---"
+          tail -8 "$DSH_DIR/cpolar.log" 2>/dev/null || true
+
+      - name: Commit status
+        run: |
+          cp /tmp/dsh-status.json ./status.json 2>/dev/null || true
+          git config user.name "dsh-bot"
+          git config user.email "dsh-bot@users.noreply.github.com"
+          git add status.json
+          git diff --cached --quiet && echo "no changes" || {
+            git commit -m "Update DSH status [skip ci]"
+            git push
+          }
