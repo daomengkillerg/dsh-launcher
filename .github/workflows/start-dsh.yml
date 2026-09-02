@@ -1,85 +1,108 @@
-name: Start DSH
+name: 馃殌 鍚姩 DSH Web
 
 on:
-  repository_dispatch:
-    types: [start-dsh]
-
-permissions:
-  contents: write
+  workflow_dispatch:
+    inputs:
+      dsh_port:
+        description: 'DSH Web 绔彛'
+        default: '4623'
+        required: false
+        type: string
 
 jobs:
   start-dsh:
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: 妫€鍑轰唬鐮?        uses: actions/checkout@v4
 
-      - name: Start DSH Web + cpolar tunnel
+      - name: 瀹夎 DSH
         run: |
-          set -e
-          # ---- 配置区 ----
-          DSH_DIR="$HOME/dsh-data"
-          DSH_PORT=4623
-          CPOLAR_BIN="/home/runner/work/running_server/running_server/cpolar"
-          CPOLAR_CONFIG="$HOME/.cpolar/cpolar.yml"
-          # ----------------
+          npm install -g @deepseek-ai/dsh
+          echo "鉁?DSH 瀹夎瀹屾垚锛?(dsh --version)"
 
-          mkdir -p "$DSH_DIR"
-          cd "$DSH_DIR"
+      - name: 鍚姩 DSH Web
+        run: |
+          DSH_PORT=${{ github.event.inputs.dsh_port }}
+          mkdir -p /home/runner/dsh-data
 
-          # 1. 先写入"启动中"状态
-          echo '{"status":"starting","time":"'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'"}' > /tmp/dsh-status.json
-
-          # 2. 杀掉旧的 dsh / cpolar 进程
-          pkill -f 'dsh web' 2>/dev/null || true
-          sleep 1
-
-          # 3. 启动 DSH Web
-          nohup dsh web --host 127.0.0.1 --port "$DSH_PORT" --no-open > "$DSH_DIR/dsh-web.log" 2>&1 &
+          # 鍚姩 DSH Web
+          nohup dsh web --host 127.0.0.1 --port "$DSH_PORT" --no-open > /home/runner/dsh-data/dsh-web.log 2>&1 &
+          DSH_PID=$!
+          echo "DSH PID: $DSH_PID"
           sleep 3
 
-          # 4. 启动 cpolar HTTP 隧道
-          if [ -f "$CPOLAR_BIN" ]; then
-            nohup "$CPOLAR_BIN" http -config "$CPOLAR_CONFIG" -log "$DSH_DIR/cpolar.log" -log-level INFO "$DSH_PORT" > "$DSH_DIR/cpolar-nohup.log" 2>&1 &
-            echo "cpolar started, waiting for tunnel..."
-            sleep 8
+          # 楠岃瘉 DSH 鏄惁鍚姩鎴愬姛
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$DSH_PORT/" 2>/dev/null || echo "failed")
+          echo "DSH Web 鐘舵€? $HTTP_CODE"
+
+          if [ "$HTTP_CODE" = "200" ]; then
+            echo "鉁?DSH Web 鍚姩鎴愬姛锛岀洃鍚?127.0.0.1:$DSH_PORT"
           else
-            echo "WARNING: cpolar binary not found at $CPOLAR_BIN"
+            echo "鈿狅笍 DSH Web 鐘舵€佸紓甯革紝妫€鏌ユ棩蹇楋細"
+            cat /home/runner/dsh-data/dsh-web.log
           fi
 
-          # 5. 从 cpolar 日志提取隧道 URL
-          TUNNEL_URL=""
-          if [ -f "$DSH_DIR/cpolar.log" ]; then
-            TUNNEL_URL=$(grep -oE 'Tunnel established at https?://[^" ]+' "$DSH_DIR/cpolar.log" | head -1 | awk '{print $NF}')
-            # 去掉前缀 "Tunnel established at "
-            TUNNEL_URL=${TUNNEL_URL#"Tunnel established at "}
-            # 去掉 trailing 双引号
-            TUNNEL_URL=${TUNNEL_URL%\"}
+      - name: 瀹夎 cpolar 骞跺惎鍔ㄩ毀閬?        run: |
+          DSH_PORT=${{ github.event.inputs.dsh_port }}
+
+          # 瀹夎 cpolar
+          if ! command -v cpolar &>/dev/null; then
+            echo "瀹夎 cpolar..."
+            curl -sL https://github.com/cpolar/cpolar/releases/latest/download/cpolar-linux-amd64 -o /usr/local/bin/cpolar
+            chmod +x /usr/local/bin/cpolar
           fi
 
-          # 6. 验证 DSH 是否在运行
-          if curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$DSH_PORT/" | grep -q 200; then
-            DSH_UP="true"
-          else
-            DSH_UP="false"
+          echo "cpolar 鐗堟湰: $(cpolar version 2>&1 | head -1)"
+
+          # 鍚姩 cpolar HTTP 闅ч亾
+          nohup cpolar http -log /home/runner/dsh-data/cpolar.log -log-level INFO "$DSH_PORT" > /home/runner/dsh-data/cpolar-nohup.log 2>&1 &
+          CPOLAR_PID=$!
+          echo "cpolar PID: $CPOLAR_PID"
+          echo "绛夊緟闅ч亾寤虹珛..."
+          sleep 10
+
+          # 鑾峰彇闅ч亾 URL
+          if [ -f /home/runner/dsh-data/cpolar.log ]; then
+            TUNNEL_URL=$(grep -oE 'Tunnel established at https?://[^" ]+' /home/runner/dsh-data/cpolar.log 2>/dev/null | head -1 | sed 's/Tunnel established at //')
           fi
 
-          # 7. 回写最终状态到仓库
-          echo "{\"status\":\"running\",\"url\":\"$TUNNEL_URL\",\"dsh_up\":$DSH_UP,\"port\":$DSH_PORT,\"message\":\"DSH started via GitHub Actions\",\"time\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" > /tmp/dsh-status.json
+          if [ -n "$TUNNEL_URL" ]; then
+            echo "DSH_URL=$TUNNEL_URL" >> $GITHUB_ENV
+          fi
 
-          cat /tmp/dsh-status.json
-          echo "---DSH LOG---"
-          tail -5 "$DSH_DIR/dsh-web.log" 2>/dev/null || true
-          echo "---CPOLAR LOG---"
-          tail -8 "$DSH_DIR/cpolar.log" 2>/dev/null || true
-
-      - name: Commit status
+      - name: 杈撳嚭璁块棶淇℃伅
         run: |
-          cp /tmp/dsh-status.json ./status.json 2>/dev/null || true
-          git config user.name "dsh-bot"
-          git config user.email "dsh-bot@users.noreply.github.com"
-          git add status.json
-          git diff --cached --quiet && echo "no changes" || {
-            git commit -m "Update DSH status [skip ci]"
-            git push
-          }
+          DSH_PORT=${{ github.event.inputs.dsh_port }}
+          DSH_URL="${{ env.DSH_URL }}"
+
+          echo "============================================"
+          echo "  鉁?DSH Web 宸插惎鍔紒"
+          echo "  馃搷 鏈湴鍦板潃: http://127.0.0.1:$DSH_PORT"
+          if [ -n "$DSH_URL" ]; then
+            echo "  馃寪 鍏綉鍦板潃: $DSH_URL"
+          else
+            echo "  鈿狅笍  cpolar 闅ч亾鏈幏鍙栧埌 URL锛屾鏌ユ棩蹇?
+          fi
+          echo "============================================"
+
+          # 鍐欏叆 Summary
+          echo "## 鉁?DSH 閮ㄧ讲瀹屾垚" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| 椤圭洰 | 鍊?|" >> $GITHUB_STEP_SUMMARY
+          echo "|------|------|" >> $GITHUB_STEP_SUMMARY
+          echo "| DSH 鐗堟湰 | $(dsh --version 2>/dev/null) |" >> $GITHUB_STEP_SUMMARY
+          if [ -n "$DSH_URL" ]; then
+            echo "| 鍏綉鍦板潃 | [$DSH_URL]($DSH_URL) |" >> $GITHUB_STEP_SUMMARY
+          fi
+          echo "| 绔彛 | $DSH_PORT |" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "鍦ㄦ祻瑙堝櫒鎵撳紑閾炬帴鍗冲彲浣跨敤 DSH Web UI" >> $GITHUB_STEP_SUMMARY
+
+      - name: 淇濇寔瀹炰緥杩愯
+        run: |
+          echo "瀹炰緥灏嗕繚鎸佽繍琛?24 灏忔椂..."
+          echo "DSH Web 鏃ュ織:"
+          tail -5 /home/runner/dsh-data/dsh-web.log
+          echo "cpolar 鏃ュ織:"
+          tail -5 /home/runner/dsh-data/cpolar.log
+          sleep 24h
