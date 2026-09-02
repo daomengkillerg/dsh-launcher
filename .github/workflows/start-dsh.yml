@@ -1,11 +1,11 @@
-name: 馃殌 鍚姩 DSH Web
+name: "Start DSH Web"
 
 on:
   workflow_dispatch:
     inputs:
       dsh_port:
-        description: 'DSH Web 绔彛'
-        default: '4623'
+        description: "DSH Web port"
+        default: "4623"
         required: false
         type: string
 
@@ -13,55 +13,57 @@ jobs:
   start-dsh:
     runs-on: ubuntu-latest
     steps:
-      - name: 妫€鍑轰唬鐮?        uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - name: 瀹夎 DSH
+      - name: Install DSH
         run: |
           npm install -g @deepseek-ai/dsh
-          echo "鉁?DSH 瀹夎瀹屾垚锛?(dsh --version)"
+          echo "DSH installed: $(dsh --version)"
 
-      - name: 鍚姩 DSH Web
+      - name: Start DSH Web
         run: |
           DSH_PORT=${{ github.event.inputs.dsh_port }}
           mkdir -p /home/runner/dsh-data
 
-          # 鍚姩 DSH Web
+          # Start DSH Web
           nohup dsh web --host 127.0.0.1 --port "$DSH_PORT" --no-open > /home/runner/dsh-data/dsh-web.log 2>&1 &
           DSH_PID=$!
           echo "DSH PID: $DSH_PID"
           sleep 3
 
-          # 楠岃瘉 DSH 鏄惁鍚姩鎴愬姛
+          # Verify DSH started
           HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$DSH_PORT/" 2>/dev/null || echo "failed")
-          echo "DSH Web 鐘舵€? $HTTP_CODE"
+          echo "DSH Web HTTP status: $HTTP_CODE"
 
           if [ "$HTTP_CODE" = "200" ]; then
-            echo "鉁?DSH Web 鍚姩鎴愬姛锛岀洃鍚?127.0.0.1:$DSH_PORT"
+            echo "DSH Web started on 127.0.0.1:$DSH_PORT"
           else
-            echo "鈿狅笍 DSH Web 鐘舵€佸紓甯革紝妫€鏌ユ棩蹇楋細"
+            echo "DSH Web status abnormal, check log:"
             cat /home/runner/dsh-data/dsh-web.log
           fi
 
-      - name: 瀹夎 cpolar 骞跺惎鍔ㄩ毀閬?        run: |
+      - name: Install cpolar and start tunnel
+        run: |
           DSH_PORT=${{ github.event.inputs.dsh_port }}
 
-          # 瀹夎 cpolar
+          # Install cpolar
           if ! command -v cpolar &>/dev/null; then
-            echo "瀹夎 cpolar..."
+            echo "Installing cpolar..."
             curl -sL https://github.com/cpolar/cpolar/releases/latest/download/cpolar-linux-amd64 -o /usr/local/bin/cpolar
             chmod +x /usr/local/bin/cpolar
           fi
 
-          echo "cpolar 鐗堟湰: $(cpolar version 2>&1 | head -1)"
+          echo "cpolar version: $(cpolar version 2>&1 | head -1)"
 
-          # 鍚姩 cpolar HTTP 闅ч亾
+          # Start cpolar HTTP tunnel
           nohup cpolar http -log /home/runner/dsh-data/cpolar.log -log-level INFO "$DSH_PORT" > /home/runner/dsh-data/cpolar-nohup.log 2>&1 &
           CPOLAR_PID=$!
           echo "cpolar PID: $CPOLAR_PID"
-          echo "绛夊緟闅ч亾寤虹珛..."
+          echo "Waiting for tunnel..."
           sleep 10
 
-          # 鑾峰彇闅ч亾 URL
+          # Get tunnel URL
           if [ -f /home/runner/dsh-data/cpolar.log ]; then
             TUNNEL_URL=$(grep -oE 'Tunnel established at https?://[^" ]+' /home/runner/dsh-data/cpolar.log 2>/dev/null | head -1 | sed 's/Tunnel established at //')
           fi
@@ -70,39 +72,39 @@ jobs:
             echo "DSH_URL=$TUNNEL_URL" >> $GITHUB_ENV
           fi
 
-      - name: 杈撳嚭璁块棶淇℃伅
+      - name: Output access info
         run: |
           DSH_PORT=${{ github.event.inputs.dsh_port }}
           DSH_URL="${{ env.DSH_URL }}"
 
           echo "============================================"
-          echo "  鉁?DSH Web 宸插惎鍔紒"
-          echo "  馃搷 鏈湴鍦板潃: http://127.0.0.1:$DSH_PORT"
+          echo "  DSH Web is running!"
+          echo "  Local address: http://127.0.0.1:$DSH_PORT"
           if [ -n "$DSH_URL" ]; then
-            echo "  馃寪 鍏綉鍦板潃: $DSH_URL"
+            echo "  Public address: $DSH_URL"
           else
-            echo "  鈿狅笍  cpolar 闅ч亾鏈幏鍙栧埌 URL锛屾鏌ユ棩蹇?
+            echo "  WARNING: cpolar tunnel URL not obtained, check log"
           fi
           echo "============================================"
 
-          # 鍐欏叆 Summary
-          echo "## 鉁?DSH 閮ㄧ讲瀹屾垚" >> $GITHUB_STEP_SUMMARY
+          # Write Summary
+          echo "## DSH Deployment Complete" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| 椤圭洰 | 鍊?|" >> $GITHUB_STEP_SUMMARY
-          echo "|------|------|" >> $GITHUB_STEP_SUMMARY
-          echo "| DSH 鐗堟湰 | $(dsh --version 2>/dev/null) |" >> $GITHUB_STEP_SUMMARY
+          echo "| Item | Value |" >> $GITHUB_STEP_SUMMARY
+          echo "|------|-------|" >> $GITHUB_STEP_SUMMARY
+          echo "| DSH Version | $(dsh --version 2>/dev/null) |" >> $GITHUB_STEP_SUMMARY
           if [ -n "$DSH_URL" ]; then
-            echo "| 鍏綉鍦板潃 | [$DSH_URL]($DSH_URL) |" >> $GITHUB_STEP_SUMMARY
+            echo "| Public URL | [$DSH_URL]($DSH_URL) |" >> $GITHUB_STEP_SUMMARY
           fi
-          echo "| 绔彛 | $DSH_PORT |" >> $GITHUB_STEP_SUMMARY
+          echo "| Port | $DSH_PORT |" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "鍦ㄦ祻瑙堝櫒鎵撳紑閾炬帴鍗冲彲浣跨敤 DSH Web UI" >> $GITHUB_STEP_SUMMARY
+          echo "Open the link in browser to use DSH Web UI" >> $GITHUB_STEP_SUMMARY
 
-      - name: 淇濇寔瀹炰緥杩愯
+      - name: Keep instance alive
         run: |
-          echo "瀹炰緥灏嗕繚鎸佽繍琛?24 灏忔椂..."
-          echo "DSH Web 鏃ュ織:"
+          echo "Instance will stay alive for 24 hours..."
+          echo "DSH Web log:"
           tail -5 /home/runner/dsh-data/dsh-web.log
-          echo "cpolar 鏃ュ織:"
+          echo "cpolar log:"
           tail -5 /home/runner/dsh-data/cpolar.log
           sleep 24h
