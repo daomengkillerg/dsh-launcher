@@ -187,7 +187,8 @@ try {
   await page.waitForTimeout(150);
   await page.keyboard.press('Enter');
   await page.locator('.window-frame[data-app="calculator"]').waitFor();
-  await page.waitForTimeout(300);
+  await page.locator('.calc-app').waitFor();
+  await page.waitForTimeout(250);
   await page.keyboard.press('7');
   await page.keyboard.press('+');
   await page.keyboard.press('8');

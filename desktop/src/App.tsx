@@ -19,6 +19,7 @@ import { useOS } from './store/os';
 import { useGitHub } from './store/github';
 import { useLocalFS } from './store/fs';
 import { openEditorFile } from './lib/openFile';
+import { preloadApp } from './apps/registry';
 
 interface DesktopMenuState {
   x: number;
@@ -59,6 +60,16 @@ export default function App() {
   useEffect(() => {
     if (!booted) return;
     const timer = window.setTimeout(() => setShowBoot(false), 520);
+    return () => window.clearTimeout(timer);
+  }, [booted]);
+
+  useEffect(() => {
+    if (!booted) return;
+    const timer = window.setTimeout(() => {
+      preloadApp('calculator');
+      preloadApp('dsh');
+      preloadApp('files');
+    }, 1800);
     return () => window.clearTimeout(timer);
   }, [booted]);
 

@@ -21,6 +21,7 @@ import { useGitHub } from '../store/github';
 import { AppIcon } from './AppIcon';
 import { FileIcon } from './FileIcon';
 import { WALLPAPERS } from './Wallpaper';
+import { preloadApp } from '../apps/registry';
 
 const PALETTE_APPS: AppId[] = ['welcome', 'files', 'browser', 'editor', 'terminal', 'dsh', 'calculator', 'settings'];
 
@@ -31,6 +32,7 @@ interface PaletteItem {
   hint: string;
   icon: ReactNode;
   keywords?: string;
+  appId?: AppId;
   run: () => void;
 }
 
@@ -67,6 +69,7 @@ export function CommandPalette() {
       label: APP_META[appId].title,
       hint: '打开应用',
       keywords: appId,
+      appId,
       icon: <AppIcon appId={appId} size={30} />,
       run: () => launchApp(appId),
     }));
@@ -180,6 +183,11 @@ export function CommandPalette() {
   useEffect(() => {
     setActiveIndex(0);
   }, [query, open]);
+
+  useEffect(() => {
+    const active = filtered[activeIndex];
+    if (active?.appId) preloadApp(active.appId);
+  }, [filtered, activeIndex]);
 
   useEffect(() => {
     if (!open) return;
