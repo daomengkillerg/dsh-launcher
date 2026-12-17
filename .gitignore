@@ -1,0 +1,11 @@
+# Build dependencies and test artifacts
+desktop/node_modules/
+desktop/dist/
+desktop/test-results/
+desktop/playwright-report/
+desktop/.vite/
+
+# Local-only files
+*.local
+.DS_Store
+Thumbs.db

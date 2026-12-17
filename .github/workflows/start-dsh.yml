@@ -1,6 +1,8 @@
 name: "Start DSH Web"
 
 on:
+  repository_dispatch:
+    types: [start-dsh]
   workflow_dispatch:
     inputs:
       dsh_port:
@@ -12,6 +14,7 @@ on:
 jobs:
   start-dsh:
     runs-on: ubuntu-latest
+    timeout-minutes: 350
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -23,7 +26,7 @@ jobs:
 
       - name: Start DSH Web
         run: |
-          DSH_PORT=${{ github.event.inputs.dsh_port }}
+          DSH_PORT="${{ github.event.inputs.dsh_port || '4623' }}"
           mkdir -p /home/runner/dsh-data
 
           # Start DSH Web
@@ -45,7 +48,7 @@ jobs:
 
       - name: Install cpolar and start tunnel
         run: |
-          DSH_PORT=${{ github.event.inputs.dsh_port }}
+          DSH_PORT="${{ github.event.inputs.dsh_port || '4623' }}"
 
           # Install cpolar
           if ! command -v cpolar &>/dev/null; then
@@ -74,7 +77,7 @@ jobs:
 
       - name: Output access info
         run: |
-          DSH_PORT=${{ github.event.inputs.dsh_port }}
+          DSH_PORT="${{ github.event.inputs.dsh_port || '4623' }}"
           DSH_URL="${{ env.DSH_URL }}"
 
           echo "============================================"

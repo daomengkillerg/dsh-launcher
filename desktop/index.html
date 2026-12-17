@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#070b16" />
+    <meta name="description" content="NOVA Desk — 在浏览器里运行的新一代桌面级工作台。挂载 GitHub 仓库、浏览网页、编辑代码、打开终端，一切都流畅得像本机。" />
+    <meta name="color-scheme" content="dark light" />
+    <title>NOVA Desk · 浏览器里的桌面级工作台</title>
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
+    <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
+    <style>
+      html, body, #root { height: 100%; margin: 0; }
+      body { background: #070b16; }
+      #boot-splash {
+        position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center;
+        background: radial-gradient(1200px 700px at 50% 15%, #142446 0%, #080d1a 48%, #04060d 100%);
+        color: #eef4ff; font-family: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei", sans-serif;
+        transition: opacity .5s ease, visibility .5s ease;
+      }
+      #boot-splash .boot-inner { display: flex; flex-direction: column; align-items: center; gap: 22px; }
+      #boot-splash .boot-mark {
+        width: 72px; height: 72px; border-radius: 22px; display: grid; place-items: center;
+        background: linear-gradient(145deg, #70f3d2 0%, #6e9bff 48%, #b58cff 100%);
+        box-shadow: 0 20px 70px rgba(108, 160, 255, .35), inset 0 1px 0 rgba(255,255,255,.5);
+      }
+      #boot-splash .boot-name { font-size: 22px; font-weight: 700; letter-spacing: .28em; margin-left: .28em; }
+      #boot-splash .boot-sub { font-size: 12px; letter-spacing: .16em; color: #8fa1c2; text-transform: uppercase; }
+      #boot-splash .boot-bar { width: 190px; height: 3px; border-radius: 3px; overflow: hidden; background: rgba(255,255,255,.1); }
+      #boot-splash .boot-bar i { display: block; height: 100%; width: 45%; border-radius: inherit; background: linear-gradient(90deg, #70f3d2, #7fa2ff, #b58cff); animation: boot-slide 1.15s ease-in-out infinite; }
+      @keyframes boot-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(250%); } }
+      @media (prefers-reduced-motion: reduce) { #boot-splash .boot-bar i { animation: none; width: 100%; } }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <div id="boot-splash" aria-label="NOVA Desk 正在启动">
+      <div class="boot-inner">
+        <div class="boot-mark">
+          <svg width="38" height="38" viewBox="0 0 38 38" fill="none" aria-hidden="true">
+            <path d="M19 3.5c1.3 8.4 6.1 13.2 15.5 15.5-9.4 2.3-14.2 7.1-15.5 15.5C17.7 26.1 12.9 21.3 3.5 19 12.9 16.7 17.7 11.9 19 3.5Z" fill="#081226"/>
+            <circle cx="28.5" cy="8.5" r="2.3" fill="#081226" opacity=".85"/>
+          </svg>
+        </div>
+        <div class="boot-name">NOVA</div>
+        <div class="boot-sub">Desktop-class workspace</div>
+        <div class="boot-bar"><i></i></div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
